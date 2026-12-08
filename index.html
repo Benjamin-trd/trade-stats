@@ -177,13 +177,37 @@ function viewSummary() {
       <div class="kpi"><b>${s.open}</b><span>открыто</span></div></div>
       <div style="margin-top:8px">${noiseNote(s.n)}</div></div>`;
   }).join("");
+  const since = sinceTable(groups);
   const acc = d.accounts.length ? `<div class="card"><h3>Счета</h3><div class="lines">${d.accounts.map((l) => `<div>${esc(l)}</div>`).join("")}</div></div>` : "";
   const errs = (groups.error || []).map((t) => `<div class="card err">${esc(t.note)}</div>`).join("");
   return `<div class="card"><div class="muted">Сегодня, ${fmtDay(today)} · обновлено ${esc(d.updated.slice(11))}</div>
     <div class="row" style="margin-top:4px"><div class="grow big num ${st.usd >= 0 ? "win" : "loss"}">${money(st.usd)}</div>
     <div class="num">${st.wins}✅ ${st.n - st.wins}❌</div></div>
     <div class="muted" style="margin-top:6px">${esc(d.general)}</div></div>
-    ${errs}${cards}${acc}`;
+    ${since}${errs}${cards}${acc}`;
+}
+
+// «С 1 декабря по правилам»: закрытые сделки каждой стратегии с SINCE (по дню выхода)
+const SINCE = "2026-12-01";
+function sinceTable(groups) {
+  const rows = Object.keys(groups).filter((k) => k !== "error").map((k) => {
+    const s = stats(groups[k].filter((t) => dayOf(t) >= SINCE));
+    return { k, s };
+  }).filter((r) => r.s.n || r.s.open).sort((a, b) => b.s.usd - a.s.usd);
+  if (!rows.length) return "";
+  const tot = rows.reduce((a, r) => ({ n: a.n + r.s.n, wins: a.wins + r.s.wins, usd: a.usd + r.s.usd }), { n: 0, wins: 0, usd: 0 });
+  const tr = rows.map((r) => `<tr data-strat="${esc(r.k)}" style="cursor:pointer"><td>${esc(strat(r.k).name)}
+      <div class="muted" style="font-size:12px">${esc(strat(r.k).unit || "")}</div></td>
+    <td class="num">${r.s.n}${r.s.open ? ` <span class="muted">+${r.s.open}</span>` : ""}</td>
+    <td class="num">${r.s.n ? r.s.rate.toFixed(0) + "%" : "—"}</td>
+    <td class="num ${r.s.usd >= 0 ? "win" : "loss"}">${money(r.s.usd)}</td></tr>`).join("");
+  return `<div class="card"><h3>С ${fmtDay(SINCE)} по правилам</h3>
+    <div class="muted" style="margin-bottom:6px">Как если бы всё входило и выходило строго по правилам (без опозданий из‑за выключенного ПК). Размеры у стратегий разные — смотри подпись под названием.</div>
+    <table style="width:100%;border-collapse:collapse"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>Итог</td></tr>
+    ${tr}<tr style="border-top:1px solid var(--line, #ddd)"><td><b>Всего</b></td><td class="num"><b>${tot.n}</b></td>
+    <td class="num"><b>${tot.n ? ((tot.wins / tot.n) * 100).toFixed(0) + "%" : "—"}</b></td>
+    <td class="num ${tot.usd >= 0 ? "win" : "loss"}"><b>${money(tot.usd)}</b></td></tr></table>
+    <div style="margin-top:6px">${noiseNote(tot.n)}</div></div>`;
 }
 
 function tradeRow(t) {
