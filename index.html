@@ -184,7 +184,39 @@ function viewSummary() {
     <div class="row" style="margin-top:4px"><div class="grow big num ${st.usd >= 0 ? "win" : "loss"}">${money(st.usd)}</div>
     <div class="num">${st.wins}✅ ${st.n - st.wins}❌</div></div>
     <div class="muted" style="margin-top:6px">${esc(d.general)}</div></div>
-    ${since}${errs}${cards}${acc}`;
+    ${propCard(today)}${since}${errs}${cards}${acc}`;
+}
+
+// «Проп-счёт 10 000$»: только стратегии проп-связки (поле prop из webapp_trades.with_prop), по дню выхода
+const PROP_CAP = 10000;
+const pct = (v) => `${v >= 0 ? "+" : ""}${((v / PROP_CAP) * 100).toFixed(2)}%`;
+function propCard(today) {
+  const list = state.data.trades.filter((t) => t.prop !== null && t.prop !== undefined && dayOf(t) >= SINCE);
+  if (!list.length) return "";
+  const sum = (a) => a.reduce((s, t) => s + t.prop, 0);
+  const days = {};
+  for (const t of list) days[dayOf(t)] = (days[dayOf(t)] || 0) + t.prop;
+  const dayVals = Object.values(days);
+  const worst = Math.min(0, ...dayVals);
+  let run = 0, peak = 0, dd = 0;
+  for (const d of Object.keys(days).sort()) { run += days[d]; peak = Math.max(peak, run); dd = Math.min(dd, run - peak); }
+  const tToday = sum(list.filter((t) => dayOf(t) === today));
+  const tot = sum(list);
+  const byS = {};
+  for (const t of list) (byS[t.s] = byS[t.s] || []).push(t);
+  const rows = Object.keys(byS).map((k) => ({ k, v: sum(byS[k]), n: byS[k].length, w: byS[k].filter((t) => t.prop > 0).length }))
+    .sort((a, b) => b.v - a.v)
+    .map((r) => `<tr><td>${esc(strat(r.k).name)}</td><td class="num">${r.n}</td><td class="num">${r.n ? Math.round((r.w / r.n) * 100) + "%" : "—"}</td>
+      <td class="num ${r.v >= 0 ? "win" : "loss"}">${money(r.v)}</td></tr>`).join("");
+  const c = (v) => (v >= 0 ? "win" : "loss");
+  return `<div class="card"><h3>Проп‑счёт 10 000$ (по правилам)</h3>
+    <div class="kpis"><div class="kpi"><b class="num ${c(tToday)}">${money(tToday)}</b><span>сегодня · ${pct(tToday)}</span></div>
+    <div class="kpi"><b class="num ${c(tot)}">${money(tot)}</b><span>с ${fmtDay(SINCE)} · ${pct(tot)}</span></div>
+    <div class="kpi"><b class="num ${c(worst)}">${pct(worst)}</b><span>худший день (лимит −5%)</span></div>
+    <div class="kpi"><b class="num ${c(dd)}">${pct(dd)}</b><span>просадка (лимит −10%)</span></div></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>$ на 10k</td></tr>${rows}</table>
+    <div class="muted" style="margin-top:6px;font-size:12px">Уильямс, корзина (RSI2/DOWN3, IBS USTEC — 22.5% счёта) и понедельник (10%/5% счёта, вес 1.0) — размеры как в проп‑расчёте ×1.5. A/B и прочие тестовые стратегии сюда не входят.</div>
+    <div style="margin-top:6px">${noiseNote(list.length)}</div></div>`;
 }
 
 // «С 1 декабря по правилам»: закрытые сделки каждой стратегии с SINCE (по дню выхода)
@@ -277,6 +309,7 @@ function openTrade(id) {
       <dt>Вход</dt><dd>${fmtWhen(t.tin)} · ${price(t.pin, t.sym)}</dd>
       <dt>Выход</dt><dd>${t.tout ? fmtWhen(t.tout) + " · " + price(t.pout, t.sym) : "ещё открыта"}</dd>
       <dt>Итог</dt><dd class="${cls(t)}">${t.res === "open" ? "—" : money(t.usd)}${unitNote}</dd>
+      ${t.prop !== null && t.prop !== undefined ? `<dt>На проп 10k</dt><dd class="${cls(t)}">${money(t.prop)} (${pct(t.prop)} счёта)</dd>` : ""}
       <dt>Детали</dt><dd>${esc(t.note)}</dd></dl>
       <div class="muted" style="margin-top:8px">Время — по Киеву (часы сервера MT5).${t.s === "po_ab" ? " Свечи — MT5, цены сделки — Pocket Option (могут немного отличаться)." : ""}</div></div>
     <div class="card"><h3>Как работает стратегия</h3>${explainHtml(t.s)}</div>`;
