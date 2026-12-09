@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -81,6 +81,7 @@ dt { color: var(--hint); } dd { margin: 0; text-align: right; font-variant-numer
   <button data-tab="sum" class="on">Сводка</button>
   <button data-tab="hist">История</button>
   <button data-tab="strat">Стратегии</button>
+  <button data-tab="prop">Проп</button>
 </nav></header>
 <main id="view"><div class="empty">Загрузка…</div></main>
 <section class="sheet" id="sheet"><main id="sheetBody"></main></section>
@@ -155,7 +156,7 @@ const noiseNote = (n) => (n < 30 ? `<span class="badge">меньше 30 сдел
 // ---------- экраны ----------
 function render() {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
-  const v = { sum: viewSummary, hist: viewHistory, strat: viewStrategies }[state.tab]();
+  const v = { sum: viewSummary, hist: viewHistory, strat: viewStrategies, prop: viewProp }[state.tab]();
   $("#view").innerHTML = v;
   window.scrollTo(0, 0);
 }
@@ -217,6 +218,68 @@ function propCard(today) {
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>$ на 10k</td></tr>${rows}</table>
     <div class="muted" style="margin-top:6px;font-size:12px">Уильямс, корзина (RSI2/DOWN3, IBS USTEC — 22.5% счёта) и понедельник (10%/5% счёта, вес 1.0) — размеры как в проп‑расчёте ×1.5. A/B и прочие тестовые стратегии сюда не входят.</div>
     <div style="margin-top:6px">${noiseNote(list.length)}</div></div>`;
+}
+
+// ---------- вкладка «Проп»: как будто испытание FTMO уже пройдено (боевой счёт 10 000$ с SINCE) ----------
+const PROP_SPLIT = 0.8;                                  // доля трейдера у FTMO
+const balTxt = (v) => `${Math.round(v).toLocaleString("ru-RU")}$`;
+function propDays() {
+  const list = state.data.trades.filter((t) => t.prop !== null && t.prop !== undefined && dayOf(t) >= SINCE);
+  const days = {};
+  for (const t of list) (days[dayOf(t)] = days[dayOf(t)] || []).push(t);
+  let bal = PROP_CAP;
+  return Object.keys(days).sort().map((d) => {
+    const pnl = days[d].reduce((s, t) => s + t.prop, 0);
+    bal += pnl;
+    return { d, pnl, bal, trades: days[d] };
+  });
+}
+function propBars(days) {
+  if (!days.length) return "";
+  const w = 320, h = 90, mid = h / 2, max = Math.max(...days.map((x) => Math.abs(x.pnl)), 1);
+  const bw = Math.min(28, (w - 10) / days.length - 4);
+  const bars = days.map((x, i) => {
+    const bh = Math.max(1, (Math.abs(x.pnl) / max) * (mid - 4));
+    const y = x.pnl >= 0 ? mid - bh : mid;
+    return `<rect x="${6 + i * (bw + 4)}" y="${y}" width="${bw}" height="${bh}" rx="2" fill="var(--${x.pnl >= 0 ? "win" : "loss"})"><title>${fmtDay(x.d)}: ${money(x.pnl)}</title></rect>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:${h}px"><line x1="0" x2="${w}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>${bars}</svg>`;
+}
+function propTradeRow(t) {
+  return `<div class="trade" data-id="${esc(t.id)}">
+    <div class="dot ${cls(t)}">${t.dir === "buy" ? "↑" : "↓"}</div>
+    <div class="grow"><div><b>${esc(t.sym)}</b></div><div class="muted">${esc(strat(t.s).name)}</div></div>
+    <div class="num ${t.prop >= 0 ? "win" : "loss"}">${money(t.prop)}</div></div>`;
+}
+function viewProp() {
+  const days = propDays();
+  const head = `<div class="card"><h3>Проп FTMO пройден · счёт 10 000$</h3>
+    <div class="muted">Как будто испытание уже сдано и с ${fmtDay(SINCE)} бот торгует боевой счёт: все стратегии проп‑связки (Уильямс, корзина RSI2/DOWN3/IBS, понедельник) строго по правилам, размеры ×1.5. Целей нет, лимиты те же: день −5%, всего −10% (баланс не ниже 9 000$). Тебе — ${PROP_SPLIT * 100}% прибыли.</div></div>`;
+  if (!days.length) return head + `<div class="empty">Сделок пока нет</div>`;
+  const bal = days[days.length - 1].bal, profit = bal - PROP_CAP;
+  const worst = Math.min(0, ...days.map((x) => x.pnl)), low = Math.min(PROP_CAP, ...days.map((x) => x.bal));
+  const n = days.reduce((s, x) => s + x.trades.length, 0);
+  const c = (v) => (v >= 0 ? "win" : "loss");
+  const ok = worst > -0.05 * PROP_CAP && low > 0.9 * PROP_CAP;
+  const byS = {};
+  for (const x of days) for (const t of x.trades) (byS[t.s] = byS[t.s] || []).push(t);
+  const srows = Object.keys(byS).map((k) => ({ k, v: byS[k].reduce((s, t) => s + t.prop, 0), n: byS[k].length, w: byS[k].filter((t) => t.prop > 0).length }))
+    .sort((a, b) => b.v - a.v).map((r) => `<tr><td>${esc(strat(r.k).name)}</td><td class="num">${r.n}</td>
+      <td class="num">${Math.round((r.w / r.n) * 100)}%</td><td class="num ${c(r.v)}">${money(r.v)}</td></tr>`).join("");
+  const summary = `<div class="card">
+    <div class="kpis"><div class="kpi"><b class="num">${balTxt(bal)}</b><span>баланс</span></div>
+    <div class="kpi"><b class="num ${c(profit)}">${money(profit)}</b><span>${pct(profit)} с ${fmtDay(SINCE)}</span></div>
+    <div class="kpi"><b class="num ${c(profit)}">${money(Math.max(0, profit) * PROP_SPLIT)}</b><span>к выплате (${PROP_SPLIT * 100}%)</span></div>
+    <div class="kpi"><b class="num ${c(worst)}">${pct(worst)}</b><span>худший день (лимит −5%)</span></div>
+    <div class="kpi"><b class="num">${balTxt(low)}</b><span>мин. баланс (лимит 9 000$)</span></div>
+    <div class="kpi"><b class="${ok ? "win" : "loss"}">${ok ? "✅ жив" : "❌ слит"}</b><span>${days.length} дн. · ${n} сделок</span></div></div>
+    <div style="margin-top:10px">${propBars(days)}</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>$</td></tr>${srows}</table>
+    <div style="margin-top:6px">${noiseNote(n)}</div></div>`;
+  const list = days.slice().reverse().map((x) => `<div class="day"><span>${fmtDay(x.d)}</span>
+    <span class="num"><span class="${c(x.pnl)}">${money(x.pnl)}</span> · ${balTxt(x.bal)}</span></div>
+    <div class="list">${x.trades.map(propTradeRow).join("")}</div>`).join("");
+  return head + summary + list;
 }
 
 // «С 1 декабря по правилам»: закрытые сделки каждой стратегии с SINCE (по дню выхода)
