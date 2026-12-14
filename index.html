@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -216,7 +216,7 @@ function propCard(today) {
     <div class="kpi"><b class="num ${c(worst)}">${pct(worst)}</b><span>худший день (лимит −5%)</span></div>
     <div class="kpi"><b class="num ${c(dd)}">${pct(dd)}</b><span>просадка (лимит −10%)</span></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>$ на 10k</td></tr>${rows}</table>
-    <div class="muted" style="margin-top:6px;font-size:12px">Уильямс, корзина (RSI2/DOWN3, IBS USTEC — 22.5% счёта) и понедельник (10%/5% счёта, вес 1.0) — размеры как в проп‑расчёте ×1.5. A/B и прочие тестовые стратегии сюда не входят.</div>
+    <div class="muted" style="margin-top:6px;font-size:12px">Уильямс, корзина (RSI2/DOWN3, IBS USTEC — 16.5% счёта) и понедельник (7.3%/3.7% счёта, вес 1.0) — размеры ×1.1 (с 14.12, данные FTMO 2018–26). A/B и прочие тестовые стратегии сюда не входят.</div>
     <div style="margin-top:6px">${noiseNote(list.length)}</div></div>`;
 }
 
@@ -254,7 +254,7 @@ function propTradeRow(t) {
 function viewProp() {
   const days = propDays();
   const head = `<div class="card"><h3>Проп FTMO пройден · счёт 10 000$</h3>
-    <div class="muted">Как будто испытание уже сдано и с ${fmtDay(SINCE)} бот торгует боевой счёт: все стратегии проп‑связки (Уильямс, корзина RSI2/DOWN3/IBS, понедельник) строго по правилам, размеры ×1.5. Целей нет, лимиты те же: день −5%, всего −10% (баланс не ниже 9 000$). Тебе — ${PROP_SPLIT * 100}% прибыли.</div></div>`;
+    <div class="muted">Как будто испытание уже сдано и с ${fmtDay(SINCE)} бот торгует боевой счёт: все стратегии проп‑связки (Уильямс, корзина RSI2/DOWN3/IBS, понедельник) строго по правилам, размеры ×1.1. Целей нет, лимиты те же: день −5%, всего −10% (баланс не ниже 9 000$). Тебе — ${PROP_SPLIT * 100}% прибыли.</div></div>`;
   if (!days.length) return head + `<div class="empty">Сделок пока нет</div>`;
   const bal = days[days.length - 1].bal, profit = bal - PROP_CAP;
   const worst = Math.min(0, ...days.map((x) => x.pnl)), low = Math.min(PROP_CAP, ...days.map((x) => x.bal));
