@@ -83,7 +83,7 @@ dt { color: var(--hint); } dd { margin: 0; text-align: right; font-variant-numer
 <nav class="tabs">
   <button data-tab="sum" class="on"><i>📊</i>Сводка</button>
   <button data-tab="hist"><i>🗓</i>История</button>
-  <button data-tab="strat"><i>📚</i>Стратегии</button>
+  <button data-tab="strat"><i>🎲</i>Мартин</button>
   <button data-tab="prop"><i>💼</i>Проп</button>
   <button data-tab="po"><i>🎯</i>Pocket</button>
 </nav>
@@ -363,8 +363,37 @@ function viewPO() {
   return head + sinceTable(groups) + stratCards(groups) + viewHistory(true);
 }
 
+// вкладка «Мартин» (14.12): сверху мартингейл демо-бота JOKER потік 16, ниже — стратегии
 function viewStrategies() {
-  return stratCards(byStrat(false));
+  return martinCard() + `<h3 style="margin:16px 4px 8px">Стратегии</h3>` + stratCards(byStrat(false));
+}
+
+function martinCard() {
+  const j = state.data.joker;
+  if (!j) return `<div class="card"><h3>🎲 Мартингейл · JOKER 16 (демо)</h3>
+    <div class="muted">Данных пока нет — появятся после перезапуска основного бота.</div></div>`;
+  const u = (v) => (j.unit === "pct" ? v + "%" : v + "$");
+  const ladder = j.own
+    ? `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Шаг</td><td>Ставка</td><td class="num">На демо</td></tr>
+       ${j.steps.map((s) => `<tr${s.n === j.step && !j.stopped ? ' style="font-weight:700"' : ""}><td>${s.n === j.step && !j.stopped ? "▶ " : ""}${s.n}</td>
+         <td>${esc(u(s.v))}</td><td class="num">${s.usd == null ? "—" : s.usd.toFixed(2) + "$"}</td></tr>`).join("")}</table>
+       <div class="muted" style="margin-top:6px">${j.stopped ? "⏹ Лесенка закончилась — бот не торгует до «mart reset»."
+         : `Следующая сделка — шаг ${j.step}.`} После минуса бот сам берёт следующий шаг, после плюса — снова первый;
+         после последнего — ${j.after_last === "stop" ? "стоп" : "снова с первого"}. Не больше ${j.max_pct}% счёта на сделку.</div>`
+    : `<div class="muted" style="margin-top:6px">Ставки как в канале (% от стартового капитала: 0.5 → 1.5 → 3.5 → 7 → 15 → 30%).</div>`;
+  const d = j.day, t = j.total;
+  const rate = (s) => (s.winrate == null ? "—" : s.winrate.toFixed(1) + "%");
+  const last = j.last.map((r) => `<div class="row" style="font-size:13px;padding:2px 0"><div class="grow">${esc(r.t.slice(11, 16))} ${esc(r.a)} ${r.side === "call" ? "▲" : "▼"} ${r.usd.toFixed(2)}$</div>
+      <div class="num ${r.res === "win" ? "win" : r.res === "loss" ? "loss" : ""}">${r.pnl == null ? "❔" : money(r.pnl)}</div></div>`).join("");
+  return `<div class="card"><h3>🎲 Мартингейл · ${esc(j.channel)} (демо)</h3>
+    <div><b>${esc(j.text)}</b></div>${ladder}
+    <div class="row" style="margin-top:10px"><div class="grow">Сегодня: ${d.win}✅ ${d.loss}❌ · ${rate(d)}</div>
+      <div class="num ${d.pnl >= 0 ? "win" : "loss"}">${money(d.pnl)}</div></div>
+    <div class="row"><div class="grow muted">Всего: ${t.n} сделок · ${rate(t)} в плюс${j.z == null ? "" : " · z " + j.z.toFixed(1)}</div>
+      <div class="num ${t.pnl >= 0 ? "win" : "loss"}">${money(t.pnl)}</div></div>
+    <div class="muted" style="margin-top:6px">${noiseNote(t.win + t.loss)} Безубыток при выплате 92% — 52.1% сделок в плюс. По истории потока 16 (670 сигналов) — 50.0%.</div>
+    ${last ? `<div style="margin-top:8px">${last}</div>` : ""}
+    <div class="muted" style="margin-top:8px;font-size:12px">Изменить лесенку на ПК: <code>python joker_copy.py mart 1 2 4 8</code> (в $), <code>… pct</code> (в %), <code>mart channel</code> — как в канале.</div></div>`;
 }
 
 function stratCards(groups) {
