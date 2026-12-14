@@ -29,12 +29,14 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg2); color: var(--text);
   font: 15px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
-.tabs { display: flex; }
-.tabs button { flex: 1; padding: 12px 4px; border: 0; background: none; color: var(--hint); font: inherit;
-  font-weight: 600; border-bottom: 2px solid transparent; }
-.tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
-main { padding: 12px 16px 40px; max-width: 720px; margin: 0 auto; }
+/* 14.12: 5 вкладок внизу экрана (как в приложениях), Pocket Option — отдельной вкладкой */
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; background: var(--bg);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs button { flex: 1; padding: 7px 2px 8px; border: 0; background: none; color: var(--hint); font: inherit;
+  font-size: 11px; font-weight: 600; border-top: 2px solid transparent; min-width: 0; }
+.tabs button i { display: block; font-style: normal; font-size: 20px; line-height: 24px; }
+.tabs button.on { color: var(--accent); border-top-color: var(--accent); }
+main { padding: 12px 16px calc(84px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
 .card { background: var(--bg); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 6px; font-size: 16px; }
 .muted { color: var(--hint); font-size: 13px; }
@@ -77,13 +79,14 @@ dt { color: var(--hint); } dd { margin: 0; text-align: right; font-variant-numer
 </style>
 </head>
 <body>
-<header><nav class="tabs">
-  <button data-tab="sum" class="on">Сводка</button>
-  <button data-tab="hist">История</button>
-  <button data-tab="strat">Стратегии</button>
-  <button data-tab="prop">Проп</button>
-</nav></header>
 <main id="view"><div class="empty">Загрузка…</div></main>
+<nav class="tabs">
+  <button data-tab="sum" class="on"><i>📊</i>Сводка</button>
+  <button data-tab="hist"><i>🗓</i>История</button>
+  <button data-tab="strat"><i>📚</i>Стратегии</button>
+  <button data-tab="prop"><i>💼</i>Проп</button>
+  <button data-tab="po"><i>🎯</i>Pocket</button>
+</nav>
 <section class="sheet" id="sheet"><main id="sheetBody"></main></section>
 
 <script>
@@ -146,9 +149,15 @@ function stats(list) {
   const usd = closed.reduce((s, t) => s + (t.usd || 0), 0);
   return { n: closed.length, wins, rate: closed.length ? (wins / closed.length) * 100 : 0, usd, open: list.length - closed.length };
 }
-const byStrat = () => {
+// Pocket Option (бинарные A/B и их проверка по MT5) — только на своей вкладке
+const PO_KEYS = new Set(["po_ab", "mt5_ab"]);
+const isPO = (k) => PO_KEYS.has(k);
+const byStrat = (po = false) => {
   const m = {};
-  for (const t of state.data.trades) (m[t.s] = m[t.s] || []).push(t);
+  for (const t of state.data.trades) {
+    if (t.s !== "error" && isPO(t.s) !== po) continue;
+    (m[t.s] = m[t.s] || []).push(t);
+  }
   return m;
 };
 const noiseNote = (n) => (n < 30 ? `<span class="badge">меньше 30 сделок — это шум</span>` : "");
@@ -156,7 +165,7 @@ const noiseNote = (n) => (n < 30 ? `<span class="badge">меньше 30 сдел
 // ---------- экраны ----------
 function render() {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
-  const v = { sum: viewSummary, hist: viewHistory, strat: viewStrategies, prop: viewProp }[state.tab]();
+  const v = { sum: viewSummary, hist: () => viewHistory(false), strat: viewStrategies, prop: viewProp, po: viewPO }[state.tab]();
   $("#view").innerHTML = v;
   window.scrollTo(0, 0);
 }
@@ -164,7 +173,7 @@ function render() {
 function viewSummary() {
   const d = state.data;
   const today = d.updated.slice(0, 10);
-  const tToday = d.trades.filter((t) => dayOf(t) === today && t.res !== "open");
+  const tToday = d.trades.filter((t) => dayOf(t) === today && t.res !== "open" && t.s !== "error" && !isPO(t.s));
   const st = stats(tToday);
   const groups = byStrat();
   const cards = Object.keys(groups).filter((k) => k !== "error").map((k) => {
@@ -314,13 +323,13 @@ function tradeRow(t) {
     <div class="num ${cls(t)}">${t.res === "open" ? "открыта" : money(t.usd)}</div></div>`;
 }
 
-function viewHistory() {
-  const groups = byStrat();
+function viewHistory(po) {
+  const groups = byStrat(po);
   const keys = Object.keys(groups).filter((k) => k !== "error");
+  const f = keys.includes(state.filter) || state.filter === "open" ? state.filter : "all";
   const chips = [["all", "Все"], ["open", "Открытые"], ...keys.map((k) => [k, strat(k).name])]
-    .map(([k, n]) => `<button data-filter="${esc(k)}" class="${state.filter === k ? "on" : ""}">${esc(n)}</button>`).join("");
-  const f = state.filter;
-  const list = state.data.trades.filter((t) => t.s !== "error" && (f === "all" || (f === "open" ? t.res === "open" : t.s === f)));
+    .map(([k, n]) => `<button data-filter="${esc(k)}" class="${f === k ? "on" : ""}">${esc(n)}</button>`).join("");
+  const list = state.data.trades.filter((t) => keys.includes(t.s) && (f === "all" || (f === "open" ? t.res === "open" : t.s === f)));
   if (!list.length) return `<div class="chips">${chips}</div><div class="empty">Сделок нет</div>`;
   const days = {};
   for (const t of list) (days[dayOf(t)] = days[dayOf(t)] || []).push(t);
@@ -339,8 +348,26 @@ function explainHtml(k) {
     ${part("Что показала история", s.history)}${part("Статус", s.verdict)}</div>`;
 }
 
+// ---------- вкладка «Pocket Option» (14.12): сегодня, с 01.12, описание и сделки только A/B ----------
+function viewPO() {
+  const d = state.data;
+  const groups = byStrat(true);
+  delete groups.error;
+  if (!Object.keys(groups).length) return `<div class="empty">Сделок Pocket Option нет</div>`;
+  const today = d.updated.slice(0, 10);
+  const st = stats(d.trades.filter((t) => isPO(t.s) && dayOf(t) === today && t.res !== "open"));
+  const head = `<div class="card"><div class="muted">Pocket Option · сегодня, ${fmtDay(today)}</div>
+    <div class="row" style="margin-top:4px"><div class="grow big num ${st.usd >= 0 ? "win" : "loss"}">${money(st.usd)}</div>
+    <div class="num">${st.wins}✅ ${st.n - st.wins}❌</div></div>
+    <div class="muted" style="margin-top:6px">Только запись сигналов, без реальных ставок. Бинарные опционы: при выплате 85% безубыток 54%. Днём, когда Pocket Option даёт выплаты, A/B по истории ≈ ноль; OTC — случайное блуждание. В проп‑счёт не входит.</div></div>`;
+  return head + sinceTable(groups) + stratCards(groups) + viewHistory(true);
+}
+
 function viewStrategies() {
-  const groups = byStrat();
+  return stratCards(byStrat(false));
+}
+
+function stratCards(groups) {
   return Object.keys(groups).filter((k) => k !== "error").map((k) => {
     const s = stats(groups[k]);
     const variants = [...new Set(groups[k].map((t) => t.v).filter(Boolean))].map((v) => {
@@ -451,11 +478,11 @@ function drawChart(t) {
 // ---------- события ----------
 document.addEventListener("click", (e) => {
   const tab = e.target.closest("[data-tab]");
-  if (tab) { state.tab = tab.dataset.tab; return render(); }
+  if (tab) { state.tab = tab.dataset.tab; state.filter = "all"; return render(); }
   const f = e.target.closest("[data-filter]");
   if (f) { state.filter = f.dataset.filter; return render(); }
   const sc = e.target.closest("[data-strat]");
-  if (sc) { state.filter = sc.dataset.strat; state.tab = "hist"; return render(); }
+  if (sc) { state.filter = sc.dataset.strat; state.tab = isPO(sc.dataset.strat) ? "po" : "hist"; return render(); }
   const tr = e.target.closest("[data-id]");
   if (tr) return openTrade(tr.dataset.id);
   if (e.target.closest("#closeSheet")) closeTrade();
