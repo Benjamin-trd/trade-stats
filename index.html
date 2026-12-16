@@ -200,6 +200,17 @@ function viewSummary() {
 // «Проп-счёт 10 000$»: только стратегии проп-связки (поле prop из webapp_trades.with_prop), по дню выхода
 const PROP_CAP = 10000;
 const pct = (v) => `${v >= 0 ? "+" : ""}${((v / PROP_CAP) * 100).toFixed(2)}%`;
+// 16.12: золото по правилам (как будто ПК был включён), 1.0 счёта 10k на демо — отдельно, в проп-итоги не входит
+function goldRow(today, tToday, tot) {
+  const g = state.data.trades.filter((t) => t.gold !== null && t.gold !== undefined && dayOf(t) >= SINCE);
+  if (!g.length) return "";
+  const gt = g.filter((t) => dayOf(t) === today).reduce((s, t) => s + t.gold, 0);
+  const ga = g.reduce((s, t) => s + t.gold, 0);
+  const c = (v) => (v >= 0 ? "win" : "loss");
+  return `<div style="margin-top:8px;font-size:13px">🥇 Золото по правилам (тест, 1.0 счёта): сегодня <b class="num ${c(gt)}">${money(gt)}</b>, с ${fmtDay("2026-12-02")} <b class="num ${c(ga)}">${money(ga)}</b><br>
+    Вместе с золотом: сегодня <b class="num ${c(tToday + gt)}">${money(tToday + gt)}</b>, всего <b class="num ${c(tot + ga)}">${money(tot + ga)}</b></div>`;
+}
+
 function propCard(today) {
   const list = state.data.trades.filter((t) => t.prop !== null && t.prop !== undefined && dayOf(t) >= SINCE);
   if (!list.length) return "";
@@ -225,6 +236,7 @@ function propCard(today) {
     <div class="kpi"><b class="num ${c(worst)}">${pct(worst)}</b><span>худший день (лимит −5%)</span></div>
     <div class="kpi"><b class="num ${c(dd)}">${pct(dd)}</b><span>просадка (лимит −10%)</span></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted" style="font-size:12px"><td>Стратегия</td><td>Сделок</td><td>В плюс</td><td>$ на 10k</td></tr>${rows}</table>
+    ${goldRow(today, tToday, tot)}
     <div class="muted" style="margin-top:6px;font-size:12px">Уильямс, корзина (RSI2/DOWN3, IBS USTEC — 16.5% счёта) и понедельник (7.3%/3.7% счёта, вес 1.0) — размеры ×1.1 (с 14.12, данные FTMO 2018–26). A/B и прочие тестовые стратегии сюда не входят.</div>
     <div style="margin-top:6px">${noiseNote(list.length)}</div></div>`;
 }
